@@ -3,6 +3,14 @@ import { db } from './db.js'
 
 const bot = new Bot(process.env.BOT_TOKEN)
 
+function createItemKeyboard(itemId) {
+    return new InlineKeyboard()
+        .text('✅ קניתי', 'bought:' + itemId)
+        .text('+', 'plus:' + itemId)
+        .text('-', 'minus:' + itemId)
+        .text('🗑 מחק', 'delete:' + itemId)
+}
+
 bot.command('start', async (ctx) => {
     await ctx.reply(
         'ברוכים הבאים לבוט רשימת הקניות! 🛒\n\n' +
@@ -40,13 +48,8 @@ bot.command('list', async (ctx) => {
 
     for (const item of result.rows) {
         const icon = item.bought ? '✅' : '⬜'
-        const keyboard = new InlineKeyboard()
-            .text('✅ קניתי', 'bought:' + item.id)
-            .text('+', 'plus:' + item.id)
-            .text('🗑 מחק', 'delete:' + item.id)
-
         await ctx.reply(`${icon} ${item.name} ×${item.qty}`, {
-            reply_markup: keyboard
+            reply_markup: createItemKeyboard(item.id)
         })
     }
 })
@@ -80,13 +83,8 @@ bot.on('callback_query:data', async (ctx) => {
         )
         const item = result.rows[0]
         if (item) {
-            const keyboard = new InlineKeyboard()
-                .text('✅ קניתי', 'bought:' + item.id)
-                .text('+', 'plus:' + item.id)
-                .text('🗑 מחק', 'delete:' + item.id)
-
             await ctx.editMessageText(`✅ ${item.name} ×${item.qty}`, {
-                reply_markup: keyboard
+                reply_markup: createItemKeyboard(item.id)
             })
         }
         await ctx.answerCallbackQuery()
@@ -100,14 +98,34 @@ bot.on('callback_query:data', async (ctx) => {
         const item = result.rows[0]
         if (item) {
             const icon = item.bought ? '✅' : '⬜'
-            const keyboard = new InlineKeyboard()
-                .text('✅ קניתי', 'bought:' + item.id)
-                .text('+', 'plus:' + item.id)
-                .text('🗑 מחק', 'delete:' + item.id)
+            const keyboard = createItemKeyboard(item.id)
 
             await ctx.editMessageText(`${icon} ${item.name} ×${item.qty}`, {
                 reply_markup: keyboard
             })
+        }
+        await ctx.answerCallbackQuery()
+    }
+
+    if (action === 'minus') {
+        const result = await db.query(
+            'UPDATE items SET qty = qty -1 WHERE id = $1 AND user_id = $2 RETURNING *',
+            [id, ctx.from.id]
+        )
+        const item = result.rows[0]
+        if (item) {
+            if (item.qty <= 0) {
+                await db.query(
+                    'DELETE FROM items WHERE id = $1 AND user_id = $2',
+                    [id, ctx.from.id]
+                )
+                await ctx.editMessageText('🗑 המוצר נמחק')
+            } else {
+                const icon = item.bought ? '✅' : '⬜'
+                await ctx.editMessageText(`${icon} ${item.name} ×${item.qty}`, {
+                    reply_markup: createItemKeyboard(item.id)
+                })
+            }
         }
         await ctx.answerCallbackQuery()
     }
@@ -121,7 +139,6 @@ bot.on('callback_query:data', async (ctx) => {
         await ctx.answerCallbackQuery()
     }
 })
-
 
 bot.start()
 console.log('הבוט רץ...')
