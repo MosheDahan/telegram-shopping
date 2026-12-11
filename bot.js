@@ -23,17 +23,27 @@ bot.command('start', async (ctx) => {
 })
 
 bot.command('add', async (ctx) => {
-    const name = ctx.match
-    if (!name) {
-        return ctx.reply('כתבו מוצר אחרי הפקודה, למשל: /add חלב')
+    const text = ctx.match.trim()
+    if (!text) {
+        return ctx.reply('כתבו מוצר אחרי הפקודה, למשל: /add חלב או /add 3 ביצים')
+    }
+
+    const parts = text.split(' ')
+    const firstNumber = Number(parts[0])
+    let qty = 1
+    let name = text
+
+    if (!isNaN(firstNumber) && firstNumber > 0 && parts.length > 1) {
+        qty = Math.floor(firstNumber)
+        name = parts.slice(1).join(' ')
     }
 
     await db.query(
-        'INSERT INTO items (user_id, name) VALUES ($1, $2)',
-        [ctx.from.id, name]
+        'INSERT INTO items (user_id, name, qty) VALUES ($1, $2, $3)',
+        [ctx.from.id, name, qty]
     )
 
-    await ctx.reply(name + ' - נוסף ✅ ')
+    await ctx.reply(`${name} (×${qty}) - נוסף ✅`)
 })
 
 bot.command('list', async (ctx) => {
