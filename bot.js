@@ -38,12 +38,25 @@ bot.command('add', async (ctx) => {
         name = parts.slice(1).join(' ')
     }
 
-    await db.query(
-        'INSERT INTO items (user_id, name, qty) VALUES ($1, $2, $3)',
-        [ctx.from.id, name, qty]
+    const existing = await db.query(
+        'SELECT * FROM items WHERE user_id = $1 AND LOWER(name) = LOWER($2) AND bought = false',
+        [ctx.from.id, name]
     )
 
-    await ctx.reply(`${name} (×${qty}) - נוסף ✅`)
+    if (existing.rows.length > 0) {
+        const updated = await db.query(
+            'UPDATE items SET qty = qty + $1 WHERE id = $2 RETURNING *',
+            [qty, existing.rows[0].id]
+        )
+        const item = updated.rows[0]
+        await ctx.reply(`${item.name} - עודכן ל-×${item.qty} ✅`)
+    } else {
+        await db.query(
+            'INSERT INTO items (user_id, name, qty) VALUES ($1, $2, $3)',
+            [ctx.from.id, name, qty]
+        )
+        await ctx.reply(`${name} (×${qty}) - נוסף ✅`)
+    }
 })
 
 bot.command('list', async (ctx) => {
