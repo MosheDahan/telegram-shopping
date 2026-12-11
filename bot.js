@@ -6,8 +6,8 @@ const bot = new Bot(process.env.BOT_TOKEN)
 function createItemKeyboard(itemId) {
     return new InlineKeyboard()
         .text('✅ קניתי', 'bought:' + itemId)
-        .text('+', 'plus:' + itemId)
-        .text('-', 'minus:' + itemId)
+        .text('➕', 'plus:' + itemId)
+        .text('➖', 'minus:' + itemId)
         .text('🗑 מחק', 'delete:' + itemId)
 }
 
@@ -55,7 +55,7 @@ bot.command('add', async (ctx) => {
             'INSERT INTO items (user_id, name, qty) VALUES ($1, $2, $3)',
             [ctx.from.id, name, qty]
         )
-        await ctx.reply(`${name} (×${qty}) - נוסף ✅`)
+        await ctx.reply(`${name} (×${qty}) - נוסף 🛒 ✅`)
     }
 })
 
