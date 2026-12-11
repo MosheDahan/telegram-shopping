@@ -1,0 +1,127 @@
+import { Bot, InlineKeyboard } from 'grammy'
+import { db } from './db.js'
+
+const bot = new Bot(process.env.BOT_TOKEN)
+
+bot.command('start', async (ctx) => {
+    await ctx.reply(
+        'ברוכים הבאים לבוט רשימת הקניות! 🛒\n\n' +
+        'הפקודות הזמינות:\n' +
+        '/add [מוצר] - הוספת מוצר לרשימה\n' +
+        '/list - הצגת רשימת הקניות\n' +
+        '/left - כמה מוצרים נשארו לקנות\n' +
+        '/clear - מחיקת מוצרים שכבר נקנו'
+    )
+})
+
+bot.command('add', async (ctx) => {
+    const name = ctx.match
+    if (!name) {
+        return ctx.reply('כתבו מוצר אחרי הפקודה, למשל: /add חלב')
+    }
+
+    await db.query(
+        'INSERT INTO items (user_id, name) VALUES ($1, $2)',
+        [ctx.from.id, name]
+    )
+
+    await ctx.reply(name + ' - נוסף ✅ ')
+})
+
+bot.command('list', async (ctx) => {
+    const result = await db.query(
+        'SELECT * FROM items WHERE user_id = $1 ORDER BY id',
+        [ctx.from.id]
+    )
+
+    if (result.rows.length === 0) {
+        return ctx.reply('אין מוצרים ברשימה 🎉')
+    }
+
+    for (const item of result.rows) {
+        const icon = item.bought ? '✅' : '⬜'
+        const keyboard = new InlineKeyboard()
+            .text('✅ קניתי', 'bought:' + item.id)
+            .text('+', 'plus:' + item.id)
+            .text('🗑 מחק', 'delete:' + item.id)
+
+        await ctx.reply(`${icon} ${item.name} ×${item.qty}`, {
+            reply_markup: keyboard
+        })
+    }
+})
+
+bot.command('left', async (ctx) => {
+    const result = await db.query(
+        'SELECT COUNT(*) FROM items WHERE user_id = $1 AND bought = false',
+        [ctx.from.id]
+    )
+    const count = result.rows[0].count
+    await ctx.reply(`נותרו ${count} מוצרים לקנייה`)
+})
+
+bot.command('clear', async (ctx) => {
+    await db.query(
+        'DELETE FROM items WHERE user_id = $1 AND bought = true',
+        [ctx.from.id]
+    )
+    await ctx.reply('כל המוצרים שנקנו נמחקו 🗑️')
+})
+
+bot.on('callback_query:data', async (ctx) => {
+    const parts = ctx.callbackQuery.data.split(':')
+    const action = parts[0]
+    const id = parts[1]
+
+    if (action === 'bought') {
+        const result = await db.query(
+            'UPDATE items SET bought = true WHERE id = $1 AND user_id = $2 RETURNING *',
+            [id, ctx.from.id]
+        )
+        const item = result.rows[0]
+        if (item) {
+            const keyboard = new InlineKeyboard()
+                .text('✅ קניתי', 'bought:' + item.id)
+                .text('+', 'plus:' + item.id)
+                .text('🗑 מחק', 'delete:' + item.id)
+
+            await ctx.editMessageText(`✅ ${item.name} ×${item.qty}`, {
+                reply_markup: keyboard
+            })
+        }
+        await ctx.answerCallbackQuery()
+    }
+
+    if (action === 'plus') {
+        const result = await db.query(
+            'UPDATE items SET qty = qty + 1 WHERE id = $1 AND user_id = $2 RETURNING *',
+            [id, ctx.from.id]
+        )
+        const item = result.rows[0]
+        if (item) {
+            const icon = item.bought ? '✅' : '⬜'
+            const keyboard = new InlineKeyboard()
+                .text('✅ קניתי', 'bought:' + item.id)
+                .text('+', 'plus:' + item.id)
+                .text('🗑 מחק', 'delete:' + item.id)
+
+            await ctx.editMessageText(`${icon} ${item.name} ×${item.qty}`, {
+                reply_markup: keyboard
+            })
+        }
+        await ctx.answerCallbackQuery()
+    }
+
+    if (action === 'delete') {
+        await db.query(
+            'DELETE FROM items WHERE id = $1 AND user_id = $2',
+            [id, ctx.from.id]
+        )
+        await ctx.editMessageText('🗑 המוצר נמחק')
+        await ctx.answerCallbackQuery()
+    }
+})
+
+
+bot.start()
+console.log('הבוט רץ...')
